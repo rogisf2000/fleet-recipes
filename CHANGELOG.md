@@ -9,6 +9,14 @@ autopkg verify-trust-info -vv YourRecipe.fleet
 autopkg update-trust-info YourRecipe.fleet
 ```
 
+## Unreleased
+
+### GitOps mode no longer fails on a version that's already in the repo
+
+If the GitOps repository already has exactly the files FleetImporter would write for a version, FleetImporter now logs that the version is already up to date and skips the commit, push and pull request. The run succeeds, `pull_request_url` is empty, and the version isn't added to AutoPkg's run summary. Before, `git commit` failed and the run reported `GitOps workflow failed`. This happens when you re-run a recipe after its pull request was merged and the branch deleted, or after a run that failed partway through.
+
+If creating the install or auto-update policy fails and nothing else changed, the run still fails, so a missing policy isn't reported as up to date.
+
 ## 2026-12-16
 
 ### GitOps mode can sign in as a GitHub App

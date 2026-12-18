@@ -1962,6 +1962,10 @@ class FleetImporter(Processor):
             # Create the install policy if automatic_install is on. Fleet's
             # GitOps package format has no automatic_install key: a policy with
             # install_software is how GitOps installs software that's missing.
+            # Policy errors below are logged as warnings so the package PR
+            # still opens. Remember them: if nothing ends up to commit, the run
+            # must not report success with the policy missing.
+            failed_policies = []
             install_policy_yaml_path = None
             if automatic_install:
                 self.output(
@@ -1983,6 +1987,7 @@ class FleetImporter(Processor):
                             kind="install policy",
                         )
                 except Exception as e:
+                    failed_policies.append("install policy")
                     self.output(
                         f"Warning: Failed to create install policy YAML: {e}. "
                         "Package upload succeeded, but policy creation failed."
@@ -2016,6 +2021,7 @@ class FleetImporter(Processor):
                     )
                 except Exception as e:
                     # Log warning but don't fail the entire workflow
+                    failed_policies.append("auto-update policy")
                     self.output(
                         f"Warning: Failed to create auto-update policy YAML: {e}. "
                         "Package upload succeeded, but policy creation failed."
@@ -2041,6 +2047,13 @@ class FleetImporter(Processor):
                 install_policy_yaml_path=install_policy_yaml_path,
             )
             if not committed:
+                if failed_policies:
+                    raise ProcessorError(
+                        f"Creating the {' and '.join(failed_policies)} failed "
+                        "(see the warning above), and nothing else changed in "
+                        "the GitOps repo, so there is nothing to commit. The "
+                        "policy is missing from the fleet YAML."
+                    )
                 # Repo already reflects the desired state for this version, so
                 # there is no branch to push and no PR to open. Not a failure.
                 self.env["pull_request_url"] = ""
@@ -3631,9 +3644,9 @@ class FleetImporter(Processor):
             )
 
             # If the generated YAML/files already match what's in the repo (e.g.
-            # this version was imported before, or only a policy was removed
-            # elsewhere), there is nothing to commit. Treat this as a graceful
-            # no-op rather than letting `git commit` exit non-zero — mirrors the
+            # this version was imported before), there is nothing to commit.
+            # Treat this as a graceful no-op rather than letting `git commit`
+            # exit non-zero — mirrors the
             # "already exists in Fleet/S3" and "branch already exists"
             # idempotency patterns so an up-to-date app does not fail the run.
             # `git diff --cached --quiet` exits 0 when the index is clean and 1
